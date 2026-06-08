@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pierce VR / AR School Digital Museum</title>
+  <style>
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Arial, Helvetica, sans-serif; background: #111; }
+.hud { position: fixed; z-index: 20; border: none; border-radius: 12px; padding: 14px 20px; font-weight: 800; letter-spacing: .5px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.hud-right { right: 18px; bottom: 18px; background: #c81046; color: #fff; }
+.hud-left { left: 18px; bottom: 18px; background: #fff; color: #111; }
+.hidden { display: none; }
+.hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 15; background: rgba(0,0,0,.62); color: white; padding: 10px 16px; border-radius: 999px; font-size: 14px; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: white; background: #111; z-index: 50; font-size: 20px; }
+/* A-Frame native VR button is kept available as a fallback. */
+.a-enter-vr { right: 18px !important; bottom: 78px !important; }
+@media (max-width: 700px) { .hint { display:none; } .hud { padding: 12px 14px; font-size: 13px; } }
+
+  </style>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+</head>
+<body>
+  <div id="loading">Φόρτωση VR αίθουσας…</div>
+  <button id="enterVR" class="hud hud-right">ENTER VR</button>
+  <button id="backBtn" class="hud hud-left hidden">BACK / ΠΙΣΩ</button>
+  <div id="gazeHint" class="hint">Εστίασε τον κέρσορα για 3 δευτερόλεπτα σε πόρτα ή σε κουμπί VR/BACK.</div>
+
+  <a-scene id="scene" background="color: #111" renderer="antialias: true; colorManagement: true" vr-mode-ui="enabled: true">
+    <a-assets timeout="30000">
+      <img id="floorTex" src="assets/floor.jpg" crossorigin="anonymous" />
+      <img id="wallTex" src="assets/wall.jpg" crossorigin="anonymous" />
+      <img id="logoTex" src="assets/pierce_logo.png" crossorigin="anonymous" />
+      <img id="doorTex" src="assets/door.jpg" crossorigin="anonymous" />
+      <img id="posterTex" src="assets/poster.jpg" crossorigin="anonymous" />
+      <img id="poster2Tex" src="assets/poster2.jpg" crossorigin="anonymous" />
+    </a-assets>
+
+    <a-entity id="roomRoot"></a-entity>
+
+    <a-entity id="rig" position="0 1.6 0">
+      <a-camera id="camera" look-controls="pointerLockEnabled: false">
+        <a-cursor id="cursor"
+          fuse="true"
+          fuse-timeout="3000"
+          raycaster="objects: .clickable"
+          geometry="primitive: ring; radiusInner: 0.012; radiusOuter: 0.022"
+          material="color: white; shader: flat">
+        </a-cursor>
+      </a-camera>
+    </a-entity>
+  </a-scene>
+
+  <script>
+/* Pierce VR / AR School Digital Museum
+   Upload the full folder to GitHub Pages. The only external dependency is A-Frame CDN in index.html.
+*/
+
+const QR_LINKS = {
+  "ANCIENT GREECE ROOM 1": "https://pavlosladias1982-a11y.github.io/VrMuseumAncientGreecev1/",
+  "ANCIENT GREECE ROOM 2": "https://pavlosladias1982-a11y.github.io/VrAncientGreeceR2/",
+  "MINOAN ROOM 3": "https://pavlosladias1982-a11y.github.io/VrancientGreeceR3/",
+  "ANCIENT GREECE ROOM 4": "https://pavlosladias1982-a11y.github.io/VrAncientGreece4Room/",
+  "ANCIENT GREECE ROOM 5": "https://pavlosladias1982-a11y.github.io/VRancientGreeceRoom5/",
+  "ANCIENT GREECE ROOM 6": "https://pavlosladias1982-a11y.github.io/VRancientGreeceR6/",
+  "ROMAN ERA": "https://pavlosladias1982-a11y.github.io/VRROMAN1/",
+  "EGYPTIAN ROOM 1": "https://pavlosladias1982-a11y.github.io/VRancientEgyptroom1/",
+  "EGYPTIN ROOM 2": "https://pavlosladias1982-a11y.github.io/VRegypteraRoom2/",
+  "EGYPTIAN ROOM 3": "https://pavlosladias1982-a11y.github.io/EGYPTVROOM3VR/",
+  "BYZANTINE ERA": "https://pavlosladias1982-a11y.github.io/VRbyzantinevrroom1/",
+  "1821 GREEK REVOLUTION": "https://pavlosladias1982-a11y.github.io/1821vrgeek/",
+  "WWII COLLECTION": "https://pavlosladias1982-a11y.github.io/WWIIVRMUSEUM2/",
+  "GREEK PAINTERS": "https://pavlosladias1982-a11y.github.io/VR-MUSEUM.GREEK-PAINTERS/",
+  "INTERNATIONAL ART 1": "https://pavlosladias1982-a11y.github.io/VR-MUSEUM.best-painters/",
+  "INTERNATIONAL ART 2": "https://pavlosladias1982-a11y.github.io/VrMuseumPaintings---Scavenger-Game---Treasure-Hunt/",
+  "DOMENICOS THEOTOKOPOULOS": "https://pavlosladias1982-a11y.github.io/VR.MUSEUM.EL.GRECO.LadiasPavlos2/",
+  "BIOLOGY ROOM 1": "https://pavlosladias1982-a11y.github.io/BIOMEDICSROOM1VR/",
+  "BIOLOGY ROOM 2": "https://pavlosladias1982-a11y.github.io/BIOMEDVR2/",
+  "BIOLOGY ROOM 3": "https://pavlosladias1982-a11y.github.io/VRBIOMEDICS3/",
+  "BIOLOGY ROOM 4": "https://pavlosladias1982-a11y.github.io/VRBIOMEDICS4./",
+  "ACG HISTORY": "https://pavlosladias1982-a11y.github.io/Vr.Acg.History/"
+};
+
+const CATEGORIES = {
+  "ANCIENT GREEK & ROMAN ERA": [
+    "ANCIENT GREECE ROOM 1", "ANCIENT GREECE ROOM 2", "MINOAN ROOM 3", "ANCIENT GREECE ROOM 4",
+    "ANCIENT GREECE ROOM 5", "ANCIENT GREECE ROOM 6", "ROMAN ERA"
+  ],
+  "EGYPTIAN ERA": ["EGYPTIAN ROOM 1", "EGYPTIN ROOM 2", "EGYPTIAN ROOM 3"],
+  "BYZANTINE & MODERN HISTORY": ["BYZANTINE ERA", "1821 GREEK REVOLUTION", "WWII COLLECTION"],
+  "GALLERIES": ["GREEK PAINTERS", "INTERNATIONAL ART 1", "INTERNATIONAL ART 2", "DOMENICOS THEOTOKOPOULOS"],
+  "BIOMEDICS & BIOLOGY SALA": ["BIOLOGY ROOM 1", "BIOLOGY ROOM 2", "BIOLOGY ROOM 3", "BIOLOGY ROOM 4"],
+  "ACG HISTORY": ["ACG HISTORY"]
+};
+
+const MAIN_DOORS = [
+  { label: "ANCIENT GREEK & ROMAN ERA", wall: "front", x: -2.35, y: 1.40 },
+  { label: "EGYPTIAN ERA", wall: "front", x:  2.35, y: 1.40 },
+  { label: "BYZANTINE & MODERN HISTORY", wall: "right", x: -2.30, y: 1.40 },
+  { label: "GALLERIES", wall: "right", x: 2.30, y: 1.40 },
+  { label: "BIOMEDICS & BIOLOGY SALA", wall: "left", x: -2.30, y: 1.40 },
+  { label: "ACG HISTORY", wall: "left", x: 2.30, y: 1.40 }
+];
+
+const roomRoot = document.getElementById('roomRoot');
+const scene = document.getElementById('scene');
+const backBtn = document.getElementById('backBtn');
+let historyStack = [];
+let currentRoom = 'main';
+
+AFRAME.registerComponent('door-action', {
+  schema: { label: {type: 'string'}, targetType: {type: 'string'} },
+  init: function () {
+    this.el.addEventListener('fusing', () => this.el.emit('doorFuseStart'));
+    this.el.addEventListener('mouseleave', () => this.el.emit('doorFuseStop'));
+    this.el.addEventListener('click', () => activateDoor(this.data.label, this.data.targetType));
+  }
+});
+
+AFRAME.registerComponent('billboard-slow-pulse', {
+  tick: function (time) {
+    const scale = 1 + Math.sin(time / 500) * 0.012;
+    this.el.setAttribute('scale', `${scale} ${scale} ${scale}`);
+  }
+});
+
+AFRAME.registerComponent('hud-action', {
+  schema: { action: {type: 'string'} },
+  init: function () {
+    this.el.addEventListener('click', () => {
+      if (this.data.action === 'enterVR') enterVrMode();
+      if (this.data.action === 'back') goBackOneRoom();
+    });
+    this.el.addEventListener('fusing', () => this.el.emit('hudFuseStart'));
+    this.el.addEventListener('mouseleave', () => this.el.emit('hudFuseStop'));
+  }
+});
+
+function clearRoom() {
+  while (roomRoot.firstChild) roomRoot.removeChild(roomRoot.firstChild);
+}
+
+function el(tag, attrs = {}, parent = roomRoot) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  parent.appendChild(node);
+  return node;
+}
+
+function addBaseRoom(title = '', showLogo = true) {
+  // Δάπεδο με carpet texture
+  el('a-plane', {
+    rotation: '-90 0 0', width: 12, height: 12, position: '0 0 0',
+    material: 'src: #floorTex; repeat: 3 3; roughness: 1; metalness: 0'
+  });
+  // Οροφή, ουδέτερη ώστε να μην βαραίνει ο χώρος
+  el('a-plane', {
+    rotation: '90 0 0', width: 12, height: 12, position: '0 4 0',
+    material: 'color: #eadfcd; roughness: 1; metalness: 0; side: double'
+  });
+  // Τοίχοι με wall texture
+  addWall('front'); addWall('back'); addWall('left'); addWall('right');
+  if (title) {
+    addText(title, { wall: 'front', x: 0, y: 3.35, color: '#ffffff', width: 5.8, size: 0.28 });
+  }
+  // Λογότυπο στην κεντρική αίθουσα, χωρίς να καλύπτει πόρτες.
+  if (showLogo) addImage('#logoTex', { wall: 'front', x: 0, y: 2.08, width: 0.85, height: 1.3, clickable: false });
+}
+
+function addWall(wall) {
+  const p = wallTransform(wall, 0, 2, 0);
+  el('a-plane', {
+    position: p.position, rotation: p.rotation, width: 12, height: 4,
+    material: 'src: #wallTex; repeat: 4 1.5; roughness: 1; metalness: 0; side: double'
+  });
+}
+
+function wallTransform(wall, x, y, offset = 0.02) {
+  switch (wall) {
+    case 'front': return { position: `${x} ${y} ${-6 + offset}`, rotation: '0 0 0' };
+    case 'back':  return { position: `${-x} ${y} ${6 - offset}`, rotation: '0 180 0' };
+    case 'right': return { position: `${6 - offset} ${y} ${x}`, rotation: '0 -90 0' };
+    case 'left':  return { position: `${-6 + offset} ${y} ${-x}`, rotation: '0 90 0' };
+  }
+}
+
+function addImage(src, { wall, x, y, width, height, clickable = false, label = '', targetType = '' }) {
+  const p = wallTransform(wall, x, y, 0.04);
+  const attrs = { src, position: p.position, rotation: p.rotation, width, height, material: 'transparent: true; side: double' };
+  if (clickable) {
+    attrs.class = 'clickable';
+    attrs['door-action'] = `label: ${label}; targetType: ${targetType}`;
+    attrs.animation__fuse = 'property: scale; to: 1.07 1.07 1.07; dur: 3000; startEvents: doorFuseStart';
+    attrs.animation__reset = 'property: scale; to: 1 1 1; dur: 180; startEvents: doorFuseStop';
+  }
+  return el('a-image', attrs);
+}
+
+function addText(text, { wall, x, y, color = '#fff', width = 3.2, size = 0.18 }) {
+  const p = wallTransform(wall, x, y, 0.06);
+  return el('a-text', {
+    value: text, position: p.position, rotation: p.rotation, align: 'center', anchor: 'center', baseline: 'center',
+    width, color, font: 'kelsonsans', wrapCount: 18, side: 'double', negate: false,
+    geometry: 'primitive: plane; width: auto; height: auto', material: 'color: #111; opacity: 0.72; transparent: true'
+  });
+}
+
+function addSceneButton(text, { wall = 'front', x = 0, y = 0.45, width = 1.55, height = 0.38, action = 'back', color = '#c81046' }) {
+  const p = wallTransform(wall, x, y, 0.09);
+  const group = el('a-entity', { position: p.position, rotation: p.rotation });
+  el('a-plane', {
+    width, height, class: 'clickable',
+    material: `color: ${color}; opacity: 0.92; transparent: true; side: double`,
+    'hud-action': `action: ${action}`,
+    animation__fuse: 'property: scale; to: 1.08 1.08 1.08; dur: 3000; startEvents: hudFuseStart',
+    animation__reset: 'property: scale; to: 1 1 1; dur: 180; startEvents: hudFuseStop'
+  }, group);
+  el('a-text', {
+    value: text, position: '0 0 0.03', align: 'center', anchor: 'center', baseline: 'center',
+    width: width * 3.9, color: '#fff', font: 'kelsonsans', wrapCount: 14, negate: false
+  }, group);
+  return group;
+}
+
+function addDoor({ label, wall, x, y, targetType }) {
+  const doorHeight = 2.8;       // πραγματικό ύψος: η εικόνα ακουμπάει στο δάπεδο
+  const doorWidth = 1.55;
+  const centerY = doorHeight / 2;
+  addText(label, { wall, x, y: centerY + doorHeight / 2 + 0.20, color: '#fff', width: 3.9, size: 0.22 });
+  addImage('#doorTex', { wall, x, y: centerY, width: doorWidth, height: doorHeight, clickable: true, label, targetType });
+}
+
+function renderMainRoom(push = false) {
+  if (push) historyStack.push(currentRoom);
+  currentRoom = 'main';
+  clearRoom();
+  addBaseRoom('Pierce Virtual Museum - VR / AR Ancient Greece');
+  MAIN_DOORS.forEach(d => addDoor({ ...d, targetType: 'category' }));
+  // Πίσω τοίχος: δύο posters, σε απόσταση ώστε να μην επικαλύπτονται.
+  addImage('#posterTex', { wall: 'back', x: -2.6, y: 2.05, width: 4.25, height: 2.35 });
+  addImage('#poster2Tex', { wall: 'back', x: 2.6, y: 2.05, width: 2.45, height: 1.55 });
+  // 3D κουμπί ENTER VR στον χώρο, ώστε να μπορεί να στοχευτεί με τον κέρσορα.
+  addSceneButton('ENTER VR', { wall: 'front', x: 4.85, y: 0.42, width: 1.65, height: 0.40, action: 'enterVR', color: '#c81046' });
+  updateBackButton();
+}
+
+function renderCategoryRoom(category, push = true) {
+  if (push) historyStack.push(currentRoom);
+  currentRoom = category;
+  clearRoom();
+  addBaseRoom(category, false);
+  const labels = CATEGORIES[category] || [];
+  const slots = [
+    { wall: 'front', x: -2.75, y: 1.40 }, { wall: 'front', x: 0, y: 1.40 }, { wall: 'front', x: 2.75, y: 1.40 },
+    { wall: 'right', x: -2.75, y: 1.40 }, { wall: 'right', x: 0, y: 1.40 }, { wall: 'right', x: 2.75, y: 1.40 },
+    { wall: 'left', x: -2.75, y: 1.40 }, { wall: 'left', x: 0, y: 1.40 }, { wall: 'left', x: 2.75, y: 1.40 },
+    { wall: 'back', x: 0, y: 1.40 }
+  ];
+  labels.forEach((label, i) => addDoor({ label, ...slots[i % slots.length], targetType: 'link' }));
+  // Τα 3D κουμπιά υπάρχουν σε κάθε εσωτερική αίθουσα και στοχεύονται με gaze/cursor.
+  addSceneButton('BACK / ΠΙΣΩ', { wall: 'front', x: -5.0, y: 0.42, width: 1.75, height: 0.40, action: 'back', color: '#111111' });
+  addSceneButton('ENTER VR', { wall: 'front', x: 5.0, y: 0.42, width: 1.65, height: 0.40, action: 'enterVR', color: '#c81046' });
+  updateBackButton();
+}
+
+function activateDoor(label, targetType) {
+  if (targetType === 'category') return renderCategoryRoom(label, true);
+  const url = QR_LINKS[label];
+  if (url && /^https?:\/\//i.test(url)) {
+    window.location.href = url;
+  } else {
+    alert(`Δεν έχει συμπληρωθεί ακόμη URL για το QR: ${label}\n\nΆνοιξε το app.js και βάλε το link στο QR_LINKS.`);
+  }
+}
+
+function updateBackButton() {
+  backBtn.classList.toggle('hidden', historyStack.length === 0);
+}
+
+function goBackOneRoom() {
+  const prev = historyStack.pop();
+  if (!prev || prev === 'main') renderMainRoom(false);
+  else renderCategoryRoom(prev, false);
+}
+
+async function enterVrMode() {
+  try {
+    if (scene.is('vr-mode')) return;
+    await scene.enterVR();
+  } catch (e) {
+    console.warn(e);
+    alert('Το VR mode δεν υποστηρίζεται σε αυτόν τον browser/συσκευή ή δεν έχει ανοίξει η σελίδα με HTTPS. Δοκίμασε Chrome/Edge σε κινητό ή VR headset μέσω GitHub Pages.');
+  }
+}
+
+backBtn.addEventListener('click', goBackOneRoom);
+document.getElementById('enterVR').addEventListener('click', enterVrMode);
+
+scene.addEventListener('loaded', () => {
+  document.getElementById('loading').style.display = 'none';
+  renderMainRoom(false);
+});
+
+  </script>
+</body>
+</html>
